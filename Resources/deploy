@@ -11,6 +11,17 @@ extension="$app/$extension_relative"
 stage=''
 staged_identity=''
 
+# 在 Bash 打开的描述符 9 上加锁，部署进程退出时自动释放。
+acquire_install_lock() {
+    # macOS 各版本的 lockf 参数不同。系统 Perl 在继承的描述符上使用同一种锁。
+    /usr/bin/perl -T -MFcntl=:flock -e '
+        open my $lock, ">&=9" or die "无法读取安装锁：$!\n";
+        $SIG{ALRM} = sub { die "等待安装锁超时。\n" };
+        alarm 10;
+        flock($lock, LOCK_EX) or die "无法锁定安装目录：$!\n";
+    '
+}
+
 # 校验应用和随附扩展的签名及标识，避免将同名应用误作本工具。
 verify_bundle() {
     local bundle=$1 plugin="$1/$extension_relative"
@@ -118,7 +129,7 @@ case "${1:-}" in
         [[ $# == 2 && "$2" == /* ]] || exit 2
         /bin/mkdir -p "$install_dir"
         exec 9>>"$install_dir/.open-terminal-here.lock"
-        /usr/bin/lockf -t 10 9
+        acquire_install_lock
         deploy_app "$2"
         ;;
     --status) [[ $# == 1 ]] && show_status ;;

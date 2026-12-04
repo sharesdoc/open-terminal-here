@@ -10,7 +10,7 @@
 		</data>
 		<key>Resources/deploy</key>
 		<data>
-		+QTSVvywDp/lUYM+L+AmI+Ow+oA=
+		yiHT+qGw9ilCsNELk/a/AhIH2K4=
 		</data>
 	</dict>
 	<key>files2</key>
@@ -19,10 +19,10 @@
 		<dict>
 			<key>cdhash</key>
 			<data>
-			XXO3OmCv/dbKq3Y/I/60/nePsy0=
+			8U2tPJlMEqiHfUUJ9tX0mSwq2o4=
 			</data>
 			<key>requirement</key>
-			<string>cdhash H"5d73b73a60affdd6caab763f23feb4fe778fb32d"</string>
+			<string>cdhash H"f14dad3c994c12a8877d4509f6d5f4992c2ada8e" or cdhash H"2fbe448ac26e1707c1c552dc2dce3ce71dc3759b"</string>
 		</dict>
 		<key>Resources/Terminal.icns</key>
 		<dict>
@@ -35,7 +35,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			TDgcSndeZ7cUhs2HsZzrh8xBAXSmocFTmJ/MOhUKdaI=
+			/Ej5+nXD5WjR+fSvJzhR2oxJK7S9COSdQQ0nsNFEWT4=
 			</data>
 		</dict>
 	</dict>

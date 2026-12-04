@@ -34,7 +34,8 @@ build_app() {
     local staged_extension="$staged_app/Contents/PlugIns/$extension_name"
     local resources="$source_dir/Resources"
     local sources="$source_dir/Sources"
-    local target="$(uname -m)-apple-macos13.0"
+    local minimum_version architecture target
+    minimum_version=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$resources/App-Info.plist")
     mkdir -p -- "$staged_app/Contents/MacOS" "$staged_app/Contents/Resources" \
         "$staged_extension/Contents/MacOS" "$staged_extension/Contents/Resources"
     cp -- "$resources/App-Info.plist" "$staged_app/Contents/Info.plist"
@@ -43,13 +44,21 @@ build_app() {
     plutil -lint -- "$staged_app/Contents/Info.plist" "$staged_extension/Contents/Info.plist" \
         "$resources/FinderExtension.entitlements"
 
-    xcrun swiftc -target "$target" -warnings-as-errors -O -parse-as-library \
-        "$sources/OpenTerminalHere.swift" "$sources/TerminalLauncher.swift" "$sources/WindowAutomation.swift" \
-        -o "$staged_app/Contents/MacOS/OpenTerminalHere"
-    xcrun swiftc -target "$target" -warnings-as-errors -O -parse-as-library \
-        -application-extension -module-name FinderExtension -Xlinker -e -Xlinker _NSExtensionMain \
-        "$sources/FinderExtension.swift" "$sources/TerminalLauncher.swift" \
-        -o "$staged_extension/Contents/MacOS/FinderExtension"
+    # 主程序与扩展使用同一个最低系统版本，合并架构后统一签名。
+    for architecture in arm64 x86_64; do
+        target="$architecture-apple-macos$minimum_version"
+        xcrun swiftc -target "$target" -warnings-as-errors -O -parse-as-library \
+            "$sources/OpenTerminalHere.swift" "$sources/TerminalLauncher.swift" "$sources/WindowAutomation.swift" \
+            -o "$work/OpenTerminalHere.$architecture"
+        xcrun swiftc -target "$target" -warnings-as-errors -O -parse-as-library \
+            -application-extension -module-name FinderExtension -Xlinker -e -Xlinker _NSExtensionMain \
+            "$sources/FinderExtension.swift" "$sources/TerminalLauncher.swift" \
+            -o "$work/FinderExtension.$architecture"
+    done
+    xcrun lipo -create "$work/OpenTerminalHere.arm64" "$work/OpenTerminalHere.x86_64" \
+        -output "$staged_app/Contents/MacOS/OpenTerminalHere"
+    xcrun lipo -create "$work/FinderExtension.arm64" "$work/FinderExtension.x86_64" \
+        -output "$staged_extension/Contents/MacOS/FinderExtension"
     build_icon "$work" "$staged_app/Contents/Resources/Terminal.icns"
     cp -- "$work/Terminal.iconset/icon_16x16.png" "$staged_extension/Contents/Resources/TerminalToolbar.png"
     cp -- "$work/Terminal.iconset/icon_16x16@2x.png" "$staged_extension/Contents/Resources/TerminalToolbar@2x.png"

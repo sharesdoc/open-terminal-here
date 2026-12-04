@@ -6,7 +6,8 @@ project_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 test_dir=$(mktemp -d "${TMPDIR:-/tmp}/open-terminal-here-test.XXXXXXXX")
 trap 'rm -rf -- "$test_dir"' EXIT
 
-xcrun swiftc -warnings-as-errors -parse-as-library -target "$(uname -m)-apple-macos13.0" \
+minimum_version=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$project_dir/Resources/App-Info.plist")
+xcrun swiftc -warnings-as-errors -parse-as-library -target "$(uname -m)-apple-macos$minimum_version" \
     "$project_dir/Sources/TerminalLauncher.swift" \
     "$project_dir/Sources/WindowAutomation.swift" \
     "$project_dir/Tests/DirectorySelectionTests.swift" \
