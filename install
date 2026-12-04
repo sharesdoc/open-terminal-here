@@ -1,0 +1,127 @@
+#!/bin/bash
+set -euo pipefail
+
+source_dir=$(cd -- "$(dirname -- "$0")" && pwd)
+app_name='Open Terminal Here.app'
+extension_name='FinderExtension.appex'
+
+usage() {
+    cat <<'USAGE'
+用法：./install [选项]
+
+  -i, --install   为当前用户安装应用并启用访达扩展（默认）
+  -b, --build     在项目目录生成带版本号的可双击部署应用包
+  -s, --status    检查应用的签名及扩展注册状态
+  -h, --help      显示帮助
+
+示例：
+  ./install --build
+  ./install --status
+USAGE
+}
+
+# 构建完整的应用包并签名。参数为临时构建目录和应用包输出路径。
+build_app() {
+    local work=$1 staged_app=$2
+    if [[ $(uname -s) != Darwin ]]; then
+        printf '%s\n' '此工具需要 macOS。' >&2
+        return 1
+    fi
+    if ! xcrun --find swiftc >/dev/null 2>&1; then
+        printf '%s\n' '请先安装 Apple 命令行工具（xcode-select --install）。' >&2
+        return 1
+    fi
+    local staged_extension="$staged_app/Contents/PlugIns/$extension_name"
+    local resources="$source_dir/Resources"
+    local sources="$source_dir/Sources"
+    local target="$(uname -m)-apple-macos13.0"
+    mkdir -p -- "$staged_app/Contents/MacOS" "$staged_app/Contents/Resources" \
+        "$staged_extension/Contents/MacOS" "$staged_extension/Contents/Resources"
+    cp -- "$resources/App-Info.plist" "$staged_app/Contents/Info.plist"
+    cp -- "$resources/FinderExtension-Info.plist" "$staged_extension/Contents/Info.plist"
+    cp -- "$resources/deploy" "$staged_app/Contents/Resources/deploy"
+    plutil -lint -- "$staged_app/Contents/Info.plist" "$staged_extension/Contents/Info.plist" \
+        "$resources/FinderExtension.entitlements"
+
+    xcrun swiftc -target "$target" -warnings-as-errors -O -parse-as-library \
+        "$sources/OpenTerminalHere.swift" "$sources/TerminalLauncher.swift" "$sources/WindowAutomation.swift" \
+        -o "$staged_app/Contents/MacOS/OpenTerminalHere"
+    xcrun swiftc -target "$target" -warnings-as-errors -O -parse-as-library \
+        -application-extension -module-name FinderExtension -Xlinker -e -Xlinker _NSExtensionMain \
+        "$sources/FinderExtension.swift" "$sources/TerminalLauncher.swift" \
+        -o "$staged_extension/Contents/MacOS/FinderExtension"
+    build_icon "$work" "$staged_app/Contents/Resources/Terminal.icns"
+    cp -- "$work/Terminal.iconset/icon_16x16.png" "$staged_extension/Contents/Resources/TerminalToolbar.png"
+    cp -- "$work/Terminal.iconset/icon_16x16@2x.png" "$staged_extension/Contents/Resources/TerminalToolbar@2x.png"
+    codesign --sign - --entitlements "$resources/FinderExtension.entitlements" "$staged_extension"
+    codesign --sign - "$staged_app"
+    codesign --verify --deep --strict "$staged_app"
+}
+
+# 返回当前源码对应的版本化应用包文件名。
+release_name() {
+    local version
+    version=$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$source_dir/Resources/App-Info.plist") || return 1
+    [[ "$version" =~ ^[0-9]+(\.[0-9]+)*$ ]] || return 1
+    printf 'Open Terminal Here %s.app\n' "$version"
+}
+
+# 输出应用包供双击部署，现有同名产物保留。
+package_app() {
+    local release destination
+    release=$(release_name) || return 1
+    destination="$source_dir/$release"
+    if [[ -e "$destination" || -L "$destination" ]]; then
+        printf '同名应用包已存在。%s\n' "$destination" >&2
+        return 1
+    fi
+    build_dir=$(mktemp -d "$source_dir/.open-terminal-here.XXXXXXXX")
+    trap 'rm -rf -- "$build_dir"' EXIT
+    build_app "$build_dir" "$build_dir/$release"
+    mv -n -- "$build_dir/$release" "$source_dir/"
+    if [[ -e "$build_dir/$release" ]]; then
+        printf '同名应用包已存在。%s\n' "$destination" >&2
+        return 1
+    fi
+    printf '%s\n' "$destination"
+}
+
+# 命令行沿用应用包内的部署入口。
+install_app() {
+    local release
+    release=$(release_name) || return 1
+    if [[ -e "$source_dir/$release" || -L "$source_dir/$release" ]]; then
+        /bin/bash -p "$source_dir/Resources/deploy" --install "$source_dir/$release"
+        return
+    fi
+    build_dir=$(mktemp -d "${TMPDIR:-/tmp}/open-terminal-here.XXXXXXXX")
+    trap 'rm -rf -- "$build_dir"' EXIT
+    build_app "$build_dir" "$build_dir/$app_name"
+    /bin/bash -p "$build_dir/$app_name/Contents/Resources/deploy" --install "$build_dir/$app_name"
+}
+
+# 从一张原始图像生成访达需要的标准图标尺寸。
+build_icon() {
+    local work=$1 output=$2 size
+    local iconset="$work/Terminal.iconset"
+    mkdir -- "$iconset"
+    xcrun swift "$source_dir/Sources/BuildIcon.swift" "$work/Terminal.png"
+    for size in 16 32 128 256 512; do
+        sips -z "$size" "$size" "$work/Terminal.png" --out "$iconset/icon_${size}x${size}.png" >/dev/null
+        sips -z "$((size * 2))" "$((size * 2))" "$work/Terminal.png" \
+            --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+    done
+    iconutil -c icns -o "$output" "$iconset"
+}
+
+if (( $# > 1 )); then
+    usage >&2
+    exit 2
+fi
+case "${1:--i}" in
+    -i|--install) install_app ;;
+    -b|--build) package_app ;;
+    -s|--status) /bin/bash "$source_dir/Resources/deploy" --status ;;
+    -h|--help) usage ;;
+    *) usage >&2; exit 2 ;;
+esac
