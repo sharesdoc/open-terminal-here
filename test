@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+
+# 在临时目录编译测试程序，避免安装应用或修改访达状态。
+project_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+test_dir=$(mktemp -d "${TMPDIR:-/tmp}/open-terminal-here-test.XXXXXXXX")
+trap 'rm -rf -- "$test_dir"' EXIT
+
+xcrun swiftc -warnings-as-errors -parse-as-library -target "$(uname -m)-apple-macos13.0" \
+    "$project_dir/Sources/TerminalLauncher.swift" \
+    "$project_dir/Sources/WindowAutomation.swift" \
+    "$project_dir/Tests/DirectorySelectionTests.swift" \
+    -o "$test_dir/DirectorySelectionTests"
+"$test_dir/DirectorySelectionTests"

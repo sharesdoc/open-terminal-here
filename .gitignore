@@ -1,0 +1,41 @@
+# macOS / Finder metadata
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+.fseventsd
+
+# Generated application bundles, archives and signing/build output
+*.app/
+*.appex/
+*.dSYM/
+*.dmg
+*.pkg
+/OpenTerminalHere.zip
+/Open Terminal Here*.zip
+/build/
+/dist/
+/DerivedData/
+/.build/
+/.swiftpm/
+*.xcuserstate
+xcuserdata/
+
+# Project-specific temporary build and Finder acceptance directories
+.open-terminal-here.*
+.finder-acceptance.*
+open-terminal-here-test.*
+/.open-terminal-here.lock
+
+# Local editor and scratch files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+*.log
+.env
+.env.*
+!.env.example
